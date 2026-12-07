@@ -1,0 +1,24 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: securebank-dev
+  namespace: argocd
+spec:
+  project: securebank
+  source:
+    repoURL: https://github.com/nandanaShaji77/SecureBank.git
+    targetRevision: HEAD
+    path: helm/securebank
+    helm:
+      valueFiles:
+        - values.yaml
+        - values-dev.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: securebank
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -1,0 +1,18 @@
+title = "SecureBank Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow synthetic demo seeds, example env templates, and test fixtures"
+paths = [
+  '''^\.env\.example$''',
+  '''^database/migrations/002_seed_data\.sql$''',
+  '''^tests/.*''',
+  '''^frontend/src/pages/LoginPage\.tsx$'''
+]
+regexes = [
+  '''replace-with-.*''',
+  '''securebank-local-dev-jwt-secret-only''',
+  '''securebank-local-internal-token'''
+]

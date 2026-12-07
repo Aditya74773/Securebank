@@ -1,0 +1,85 @@
+image:
+  registry: 939628367535.dkr.ecr.us-east-1.amazonaws.com/securebank
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+namespace: securebank
+
+config:
+  nodeEnv: production
+  logLevel: info
+  jwtExpiresIn: 1h
+  dbPort: "5432"
+  dbName: securebank
+  dbSsl: "true"
+  redisHost: redis
+  redisPort: "6379"
+
+secretName: securebank-secrets
+
+ingress:
+  enabled: true
+  className: alb
+  host: ""
+
+hpa:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+services:
+  auth-service:
+    port: 3001
+    replicas: 2
+    healthPath: /health
+    readyPath: /ready
+    isBackend: true
+  account-service:
+    port: 3002
+    replicas: 2
+    healthPath: /health
+    readyPath: /ready
+    isBackend: true
+  transaction-service:
+    port: 3003
+    replicas: 2
+    healthPath: /health
+    readyPath: /ready
+    isBackend: true
+  payment-service:
+    port: 3004
+    replicas: 2
+    healthPath: /health
+    readyPath: /ready
+    isBackend: true
+  fraud-detection-service:
+    port: 3005
+    replicas: 2
+    healthPath: /health
+    readyPath: /ready
+    isBackend: true
+  notification-service:
+    port: 3006
+    replicas: 1
+    healthPath: /health
+    readyPath: /ready
+    isBackend: true
+  admin-service:
+    port: 3007
+    replicas: 1
+    healthPath: /health
+    readyPath: /ready
+    isBackend: true
+  frontend:
+    port: 80
+    replicas: 2
+    healthPath: /health
+    readyPath: /health
+    isBackend: false
+  api-gateway:
+    port: 8080
+    replicas: 2
+    healthPath: /health
+    readyPath: /health
+    isBackend: false

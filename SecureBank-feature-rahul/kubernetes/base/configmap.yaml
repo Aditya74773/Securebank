@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: securebank-config
+  namespace: securebank
+data:
+  NODE_ENV: "production"
+  LOG_LEVEL: "info"
+  JWT_EXPIRES_IN: "1h"
+  PASSWORD_SALT_ROUNDS: "10"
+  DB_PORT: "5432"
+  DB_NAME: "securebank"
+  DB_SSL: "true"
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"
+  AUTH_SERVICE_URL: "http://auth-service:3001"
+  ACCOUNT_SERVICE_URL: "http://account-service:3002"
+  TRANSACTION_SERVICE_URL: "http://transaction-service:3003"
+  PAYMENT_SERVICE_URL: "http://payment-service:3004"
+  FRAUD_SERVICE_URL: "http://fraud-detection-service:3005"
+  NOTIFICATION_SERVICE_URL: "http://notification-service:3006"
+  ADMIN_SERVICE_URL: "http://admin-service:3007"

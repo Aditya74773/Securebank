@@ -1,0 +1,179 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: securebank-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME:-securebank}
+      POSTGRES_USER: ${DB_USER:-securebank}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change-me}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./database/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-securebank} -d ${DB_NAME:-securebank}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - securebank-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: securebank-redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - securebank-net
+
+  auth-service:
+    build:
+      context: ./backend
+      dockerfile: auth-service/Dockerfile
+    container_name: securebank-auth
+    environment: &common-env
+      NODE_ENV: ${NODE_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      JWT_SECRET: ${JWT_SECRET:-securebank-local-dev-jwt-secret-only}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      PASSWORD_SALT_ROUNDS: ${PASSWORD_SALT_ROUNDS:-10}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-securebank-local-internal-token}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-securebank}
+      DB_USER: ${DB_USER:-securebank}
+      DB_PASSWORD: ${DB_PASSWORD:-change-me}
+      DB_SSL: "false"
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      AUTH_SERVICE_URL: http://auth-service:3001
+      ACCOUNT_SERVICE_URL: http://account-service:3002
+      TRANSACTION_SERVICE_URL: http://transaction-service:3003
+      PAYMENT_SERVICE_URL: http://payment-service:3004
+      FRAUD_SERVICE_URL: http://fraud-detection-service:3005
+      NOTIFICATION_SERVICE_URL: http://notification-service:3006
+      ADMIN_SERVICE_URL: http://admin-service:3007
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - securebank-net
+
+  account-service:
+    build:
+      context: ./backend
+      dockerfile: account-service/Dockerfile
+    container_name: securebank-account
+    environment: *common-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - securebank-net
+
+  transaction-service:
+    build:
+      context: ./backend
+      dockerfile: transaction-service/Dockerfile
+    container_name: securebank-transaction
+    environment: *common-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - securebank-net
+
+  payment-service:
+    build:
+      context: ./backend
+      dockerfile: payment-service/Dockerfile
+    container_name: securebank-payment
+    environment: *common-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - securebank-net
+
+  fraud-detection-service:
+    build:
+      context: ./backend
+      dockerfile: fraud-detection-service/Dockerfile
+    container_name: securebank-fraud
+    environment: *common-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - securebank-net
+
+  notification-service:
+    build:
+      context: ./backend
+      dockerfile: notification-service/Dockerfile
+    container_name: securebank-notification
+    environment: *common-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - securebank-net
+
+  admin-service:
+    build:
+      context: ./backend
+      dockerfile: admin-service/Dockerfile
+    container_name: securebank-admin
+    environment: *common-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - securebank-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: securebank-frontend
+    networks:
+      - securebank-net
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: securebank-gateway
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      - auth-service
+      - account-service
+      - transaction-service
+      - payment-service
+      - fraud-detection-service
+      - notification-service
+      - admin-service
+      - frontend
+    networks:
+      - securebank-net
+
+volumes:
+  pg_data:
+
+networks:
+  securebank-net:
+    name: securebank-net
+    driver: bridge

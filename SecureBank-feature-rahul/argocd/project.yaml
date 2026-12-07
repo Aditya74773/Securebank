@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: securebank
+  namespace: argocd
+spec:
+  description: SecureBank GitOps Project
+  sourceRepos:
+    - "*"
+  destinations:
+    - namespace: securebank
+      server: https://kubernetes.default.svc
+    - namespace: monitoring
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace

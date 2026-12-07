@@ -1,0 +1,3 @@
+# Trivy ignore file — document only reviewed, accepted false positives with expiry dates.
+vulnerabilities: []
+misconfigurations: []

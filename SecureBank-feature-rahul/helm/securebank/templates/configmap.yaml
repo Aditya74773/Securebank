@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: securebank-config
+  labels:
+    {{- include "securebank.labels" . | nindent 4 }}
+data:
+  NODE_ENV: {{ .Values.config.nodeEnv | quote }}
+  LOG_LEVEL: {{ .Values.config.logLevel | quote }}
+  JWT_EXPIRES_IN: {{ .Values.config.jwtExpiresIn | quote }}
+  DB_PORT: {{ .Values.config.dbPort | quote }}
+  DB_NAME: {{ .Values.config.dbName | quote }}
+  DB_SSL: {{ .Values.config.dbSsl | quote }}
+  REDIS_HOST: {{ .Values.config.redisHost | quote }}
+  REDIS_PORT: {{ .Values.config.redisPort | quote }}
+  AUTH_SERVICE_URL: "http://auth-service:3001"
+  ACCOUNT_SERVICE_URL: "http://account-service:3002"
+  TRANSACTION_SERVICE_URL: "http://transaction-service:3003"
+  PAYMENT_SERVICE_URL: "http://payment-service:3004"
+  FRAUD_SERVICE_URL: "http://fraud-detection-service:3005"
+  NOTIFICATION_SERVICE_URL: "http://notification-service:3006"
+  ADMIN_SERVICE_URL: "http://admin-service:3007"

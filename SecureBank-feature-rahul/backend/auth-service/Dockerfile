@@ -1,0 +1,23 @@
+# syntax=docker/dockerfile:1
+FROM node:20-alpine AS deps
+WORKDIR /app
+COPY shared/package*.json ./shared/
+RUN cd shared && npm install --omit=dev --no-audit --no-fund
+COPY auth-service/package*.json ./auth-service/
+RUN cd auth-service && npm install --omit=dev --no-audit --no-fund
+
+FROM node:20-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+RUN addgroup -S app && adduser -S app -G app
+COPY --from=deps /app/shared ./shared
+COPY --from=deps /app/auth-service/node_modules ./auth-service/node_modules
+COPY shared/src ./shared/src
+COPY auth-service/package*.json ./auth-service/
+COPY auth-service/src ./auth-service/src
+WORKDIR /app/auth-service
+USER app
+EXPOSE 3001
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3001/health || exit 1
+CMD ["node", "src/index.js"]

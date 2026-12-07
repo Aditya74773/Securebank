@@ -1,0 +1,27 @@
+config:
+  nodeEnv: development
+  logLevel: debug
+  dbSsl: "false"
+
+hpa:
+  enabled: false
+
+services:
+  auth-service:
+    replicas: 1
+  account-service:
+    replicas: 1
+  transaction-service:
+    replicas: 1
+  payment-service:
+    replicas: 1
+  fraud-detection-service:
+    replicas: 1
+  notification-service:
+    replicas: 1
+  admin-service:
+    replicas: 1
+  frontend:
+    replicas: 1
+  api-gateway:
+    replicas: 1
