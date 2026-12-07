@@ -239,13 +239,13 @@ The CI pipeline will perform the following stages:
 
 1. In Jenkins, create a **Multibranch Pipeline** (recommended) or a **Pipeline** job
    connected to this Git repository.
-2. Set **Script Path** to `jenkins/Jenkinsfile`. For a Pipeline job, select
-   **Pipeline script from SCM**, choose Git, and enter the repository URL and
-   branch. For a Multibranch Pipeline, configure the same script path in its
-   branch source settings so Jenkins can discover the pipeline on each branch.
-3. Ensure the Jenkins agent runs Linux and has Git, Node.js 20 or newer, Docker
-   with a working daemon and the `docker compose` plugin, and network access to
-   the required container registries. Configure the `aws-ecr-creds` Jenkins
+2. Set **Script Path** to `SecureBank-feature-rahul/jenkins/Jenkinsfile`. For a
+   Pipeline job, select **Pipeline script from SCM**, choose Git, and enter the
+   repository URL and branch. For a Multibranch Pipeline, configure the same
+   script path in its branch source settings.
+3. Configure a Linux Jenkins agent with the label `linux-docker`. It needs Git,
+   Node.js 20 or newer, Docker access and the `docker compose` plugin, plus network
+   access to the required container registries. Configure the `aws-ecr-creds` Jenkins
    credential for ECR verification or publishing, and the `Git` credential for
    GitOps updates. Other optional integrations require their matching credentials.
 4. Open the job and select **Build Now** (or **Build with Parameters**). Open the
