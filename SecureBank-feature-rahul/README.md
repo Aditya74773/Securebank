@@ -243,17 +243,21 @@ The CI pipeline will perform the following stages:
    Pipeline job, select **Pipeline script from SCM**, choose Git, and enter the
    repository URL and branch. For a Multibranch Pipeline, configure the same
    script path in its branch source settings.
-3. Configure a Linux Jenkins agent with the label `linux-docker`. It needs Git,
-   Node.js 20 or newer, Docker access and the `docker compose` plugin, plus network
-   access to the required container registries. Configure the `aws-ecr-creds` Jenkins
-   credential for ECR verification or publishing, and the `Git` credential for
-   GitOps updates. Other optional integrations require their matching credentials.
+3. Run the job on a Windows Jenkins agent. It needs Git, Node.js 20 or newer,
+   PowerShell, Docker Desktop with a running Linux-container engine and Docker
+   Compose, plus network access to the required container registries. Configure
+   Jenkins to run under a Windows account that can access Docker Desktop, and
+   configure the `aws-ecr-creds` credential for ECR verification or publishing
+   and the `Git` credential for GitOps updates. Other optional integrations
+   require their matching credentials.
 4. Open the job and select **Build Now** (or **Build with Parameters**). Open the
    build and choose **Console Output** to follow each stage and see errors; the
    **Stage View** page is also available when the Pipeline Stage View plugin is
    installed.
 
 The pipeline definition is in [`jenkins/Jenkinsfile`](./jenkins/Jenkinsfile).
+Its Windows-specific stage commands are in
+[`scripts/jenkins-windows.ps1`](./scripts/jenkins-windows.ps1).
 `RUN_INTEGRATION` and `RUN_TRIVY` are enabled by default; integration verification,
 image builds, and Trivy require Docker on the Jenkins agent.
 

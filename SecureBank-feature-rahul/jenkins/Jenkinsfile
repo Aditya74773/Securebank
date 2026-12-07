@@ -1,5 +1,5 @@
 pipeline {
-  agent { label 'linux-docker' }
+  agent any
 
   options {
     timestamps()
@@ -42,37 +42,7 @@ pipeline {
       }
       steps {
         withCredentials([usernamePassword(credentialsId: 'aws-ecr-creds', usernameVariable: 'AWS_ACCESS_KEY_ID', passwordVariable: 'AWS_SECRET_ACCESS_KEY')]) {
-          sh '''
-            set +x
-            set -e
-            export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-            export AWS_DEFAULT_REGION="$AWS_REGION"
-            export AWS_PAGER=""
-            actual_account=$(aws sts get-caller-identity --query Account --output text)
-            if [ "$actual_account" != "$AWS_ACCOUNT_ID" ]; then
-              echo "AWS credential account does not match configured AWS_ACCOUNT_ID. Check the Jenkinsfile account; no secret values were printed."
-              exit 1
-            fi
-            echo "AWS identity verified for the configured account."
-            missing=0
-            for repository in auth-service account-service transaction-service payment-service fraud-detection-service notification-service admin-service frontend api-gateway; do
-              if aws ecr describe-repositories \\
-                --registry-id "$AWS_ACCOUNT_ID" \\
-                --repository-names "securebank/$repository" \\
-                --query 'repositories[0].repositoryName' \\
-                --output text >/dev/null 2>&1; then
-                echo "ECR repository available: securebank/$repository"
-              else
-                echo "ECR repository missing or access denied: securebank/$repository"
-                missing=1
-              fi
-            done
-            if [ "$missing" -ne 0 ]; then
-              echo "Create the listed ECR repositories or grant ecr:DescribeRepositories, then rerun this read-only check."
-              exit 1
-            fi
-            echo "Read-only AWS/ECR verification passed. No images were pushed."
-          '''
+          bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action VerifyEcr'
         }
       }
     }
@@ -83,14 +53,7 @@ pipeline {
       }
 
       steps {
-        sh '''
-          set -e
-          (cd backend/shared && npm ci --no-audit --no-fund)
-          for svc in $SERVICES; do
-            (cd "backend/$svc" && npm ci --no-audit --no-fund)
-          done
-          (cd frontend && npm ci --no-audit --no-fund && npm run build)
-        '''
+        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action InstallAndBuild'
       }
     }
 
@@ -99,13 +62,7 @@ pipeline {
         not { expression { return params.VERIFY_AWS_ECR_ONLY } }
       }
       steps {
-        sh '''
-          set -e
-          for svc in $SERVICES; do
-            (cd "backend/$svc" && npm test)
-          done
-          node --test tests/unit/*.test.js
-        '''
+        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action UnitTests'
       }
     }
 
@@ -117,30 +74,7 @@ pipeline {
         }
       }
       steps {
-        sh '''
-          set -e
-          STARTED_BY_CI=0
-          if ! curl -sf http://localhost:8080/health >/dev/null 2>&1; then
-            STARTED_BY_CI=1
-            docker compose up -d --build
-            for i in $(seq 1 30); do
-              if curl -sf http://localhost:8080/health >/dev/null 2>&1; then break; fi
-              sleep 2
-            done
-            ./scripts/migrate.sh
-          fi
-
-          cleanup() {
-            if [ "$STARTED_BY_CI" = "1" ]; then
-              docker compose down -v --remove-orphans || true
-            fi
-          }
-          trap cleanup EXIT
-
-          node tests/integration/run.mjs
-          docker run --rm --network host -v "$PWD/tests/api:/etc/newman" \
-            postman/newman:alpine run securebank.postman_collection.json -e local.postman_environment.json
-        '''
+        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Integration'
       }
     }
 
@@ -152,14 +86,7 @@ pipeline {
         }
       }
       steps {
-        sh '''
-          set -e
-          docker run --rm -v "$PWD:/usr/src" \
-            -e SONAR_HOST_URL="${SONAR_HOST_URL:-http://host.docker.internal:9000}" \
-            -e SONAR_TOKEN="${SONAR_TOKEN:-}" \
-            sonarsource/sonar-scanner-cli:latest \
-            -Dproject.settings=security/sonar-project.properties
-        '''
+        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Sonar'
       }
     }
 
@@ -168,10 +95,7 @@ pipeline {
         not { expression { return params.VERIFY_AWS_ECR_ONLY } }
       }
       steps {
-        sh '''
-          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
-            detect --source="/repo" --config="/repo/security/.gitleaks.toml" --no-git --exit-code 1
-        '''
+        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Gitleaks'
       }
     }
 
@@ -183,13 +107,7 @@ pipeline {
         }
       }
       steps {
-        sh '''
-          mkdir -p reports
-          docker run --rm -v "$PWD:/src" -v "$PWD/reports:/report" \
-            owasp/dependency-check:latest \
-            --scan /src/backend --scan /src/frontend \
-            --format HTML --format JSON --out /report --project SecureBank
-        '''
+        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Owasp'
       }
     }
 
@@ -198,14 +116,7 @@ pipeline {
         not { expression { return params.VERIFY_AWS_ECR_ONLY } }
       }
       steps {
-        sh '''
-          set -e
-          for svc in $SERVICES; do
-            docker build -f "backend/$svc/Dockerfile" -t "${ECR_REGISTRY}/securebank/${svc}:${IMAGE_TAG}" backend/
-          done
-          docker build -t "${ECR_REGISTRY}/securebank/frontend:${IMAGE_TAG}" frontend/
-          docker build -t "${ECR_REGISTRY}/securebank/api-gateway:${IMAGE_TAG}" api-gateway/
-        '''
+        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action BuildImages'
       }
     }
 
@@ -217,29 +128,7 @@ pipeline {
         }
       }
       steps {
-        sh '''
-          set -e
-          TRIVY_CACHE_DIR="$WORKSPACE/.trivy-cache"
-          mkdir -p "$TRIVY_CACHE_DIR"
-
-          # Download the vulnerability DB once, preferring Google's mirror.
-          # If neither mirror is reachable, fail closed rather than skipping scans.
-          docker run --rm \
-            -v "$TRIVY_CACHE_DIR:/root/.cache/" \
-            aquasec/trivy:latest image --timeout 10m \
-            --db-repository "mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2" \
-            --download-db-only
-
-          for svc in $SERVICES frontend api-gateway; do
-            echo "Checking ${svc} with Trivy..."
-            docker run --rm \
-              -v /var/run/docker.sock:/var/run/docker.sock \
-              -v "$TRIVY_CACHE_DIR:/root/.cache/" \
-              aquasec/trivy:latest image --timeout 10m --skip-db-update \
-              --exit-code 1 --severity CRITICAL --ignore-unfixed \
-              "${ECR_REGISTRY}/securebank/${svc}:${IMAGE_TAG}"
-          done
-        '''
+        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Trivy'
       }
     }
 
@@ -255,17 +144,7 @@ pipeline {
       }
       steps {
         withCredentials([usernamePassword(credentialsId: 'aws-ecr-creds', usernameVariable: 'AWS_ACCESS_KEY_ID', passwordVariable: 'AWS_SECRET_ACCESS_KEY')]) {
-          sh '''
-            set +x
-            set -e
-            export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-            export AWS_DEFAULT_REGION="$AWS_REGION"
-            export AWS_PAGER=""
-            aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
-            for svc in $SERVICES frontend api-gateway; do
-              docker push "${ECR_REGISTRY}/securebank/${svc}:${IMAGE_TAG}"
-            done
-          '''
+          bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action PushEcr'
         }
       }
     }
@@ -282,15 +161,7 @@ pipeline {
       }
       steps {
         withCredentials([usernamePassword(credentialsId: 'Git', usernameVariable: 'GIT_USER', passwordVariable: 'GIT_TOKEN')]) {
-          sh '''
-            set -e
-            sed -i "s|tag: .*|tag: \"${IMAGE_TAG}\"|" helm/securebank/values-prod.yaml
-            git config user.name "jenkins-ci"
-            git config user.email "ci@securebank.local"
-            git add helm/securebank/values-prod.yaml
-            git commit -m "chore(gitops): bump SecureBank image tag to ${IMAGE_TAG}" || true
-            git push "https://${GIT_USER}:${GIT_TOKEN}@github.com/nandanaShaji77/SecureBank.git" "HEAD:${GITOPS_BRANCH}"
-          '''
+          bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action UpdateGitOps'
         }
       }
     }
@@ -300,7 +171,7 @@ pipeline {
     always {
       script {
         if (env.WORKSPACE) {
-          archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
+          archiveArtifacts artifacts: 'SecureBank-feature-rahul/reports/**', allowEmptyArchive: true
         }
       }
     }
