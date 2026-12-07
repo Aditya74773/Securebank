@@ -100,42 +100,54 @@ switch ($Action) {
   'Integration' {
     $env:GATEWAY_PORT = '8085'
     $env:API_BASE_URL = 'http://localhost:8085'
-    $startedByCi = $false
+    $startedByCi = $true
     $healthUri = 'http://localhost:8085/health'
+    $composeArgs = @(
+      '--project-name', 'securebank-jenkins-ci',
+      '--file', 'docker-compose.yml', '--file', 'docker-compose.jenkins.yml'
+    )
 
     try {
-      $healthy = $false
-      try {
-        $response = Invoke-WebRequest -UseBasicParsing -Uri $healthUri -TimeoutSec 5
-        $healthy = $response.StatusCode -eq 200
-      }
-      catch {
-        $healthy = $false
-      }
+      Invoke-Docker (@('compose') + $composeArgs + @('--parallel', '1', 'up', '-d', '--build'))
 
-      if (-not $healthy) {
-        $startedByCi = $true
-        Invoke-Docker @('compose', 'up', '-d', '--build')
-        for ($attempt = 0; $attempt -lt 60; $attempt++) {
+      $servicePorts = @{
+        'auth-service' = 3001
+        'account-service' = 3002
+        'transaction-service' = 3003
+        'payment-service' = 3004
+        'fraud-detection-service' = 3005
+        'notification-service' = 3006
+        'admin-service' = 3007
+      }
+      $healthy = $false
+      for ($attempt = 0; $attempt -lt 60; $attempt++) {
+        $allServicesReady = $true
+        foreach ($service in $servicePorts.Keys) {
+          $port = $servicePorts[$service]
+          $readyCheck = "fetch('http://127.0.0.1:$port/ready').then(response => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
+          & docker.exe compose @composeArgs exec -T $service node -e $readyCheck *> $null
+          if ($LASTEXITCODE -ne 0) { $allServicesReady = $false }
+        }
+
+        if ($allServicesReady) {
           try {
             $response = Invoke-WebRequest -UseBasicParsing -Uri $healthUri -TimeoutSec 5
-            if ($response.StatusCode -eq 200) {
-              $healthy = $true
-              break
-            }
+            $healthy = $response.StatusCode -eq 200
           }
           catch {
-            Start-Sleep -Seconds 5
+            $healthy = $false
           }
+          if ($healthy) { break }
         }
-        if (-not $healthy) { throw "API gateway did not become healthy at $healthUri." }
+        Start-Sleep -Seconds 5
       }
+      if (-not $healthy) { throw 'Application services did not become ready within five minutes.' }
 
       Invoke-Checked -Executable 'node.exe' -Arguments @('tests/integration/run.mjs')
 
       $apiMount = Get-DockerMountPath (Join-Path $projectRoot 'tests/api')
       Invoke-Docker @(
-        'run', '--rm', '--network', 'securebank-net',
+        'run', '--rm', '--network', 'securebank-jenkins-ci-net',
         '--mount', "type=bind,source=$apiMount,target=/etc/newman,readonly",
         'postman/newman:alpine', 'run',
         '/etc/newman/securebank.postman_collection.json',
@@ -145,7 +157,7 @@ switch ($Action) {
     }
     finally {
       if ($startedByCi) {
-        Invoke-Docker @('compose', 'down', '--remove-orphans')
+        Invoke-Docker (@('compose') + $composeArgs + @('down', '-v', '--remove-orphans'))
       }
     }
   }
@@ -171,18 +183,26 @@ switch ($Action) {
   }
 
   'Owasp' {
+    if ([string]::IsNullOrWhiteSpace($env:NVD_API_KEY)) {
+      throw "Configure the Jenkins secret-text credential 'nvd-api-key' before running OWASP Dependency-Check."
+    }
+
     $projectMount = Get-DockerMountPath $projectRoot
     $reportsPath = Join-Path $projectRoot 'reports'
     New-Item -ItemType Directory -Force -Path $reportsPath | Out-Null
     $reportsMount = Get-DockerMountPath $reportsPath
-    Invoke-Docker @(
-      'run', '--rm',
+    $owaspArguments = @(
+      'run', '--rm', '--network', 'host',
       '--mount', "type=bind,source=$projectMount,target=/src,readonly",
       '--mount', "type=bind,source=$reportsMount,target=/report",
+      '--mount', 'type=volume,source=securebank-jenkins-owasp-data,target=/usr/share/dependency-check/data',
       'owasp/dependency-check:latest',
       '--scan', '/src/backend', '--scan', '/src/frontend',
+      '--exclude', '**/node_modules/**',
+      '--disableRetireJs', '--nvdApiKey', $env:NVD_API_KEY,
       '--format', 'HTML', '--format', 'JSON', '--out', '/report', '--project', 'SecureBank'
     )
+    Invoke-Docker $owaspArguments
   }
 
   'BuildImages' {
@@ -197,33 +217,47 @@ switch ($Action) {
   }
 
   'Trivy' {
-    $cachePath = Join-Path $projectRoot '.trivy-cache'
-    New-Item -ItemType Directory -Force -Path $cachePath | Out-Null
-    $cacheMount = Get-DockerMountPath $cachePath
+    $cacheMount = 'type=volume,source=securebank-jenkins-trivy-cache,target=/root/.cache'
     Invoke-Docker @(
-      'run', '--rm', '--mount', "type=bind,source=$cacheMount,target=/root/.cache",
-      'aquasec/trivy:latest', 'image', '--timeout', '10m',
+      'run', '--rm', '--network', 'host', '--mount', $cacheMount,
+      'aquasec/trivy:latest', 'image', '--timeout', '30m',
       '--db-repository', 'mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2',
       '--download-db-only'
     )
 
     $imageTar = Join-Path $projectRoot 'trivy-image.tar'
     $tarMount = $imageTar.Replace('\', '/')
+    $trivyFailures = @()
     try {
       foreach ($image in Get-ImageNames) {
         Write-Output "Checking $image with Trivy..."
-        Invoke-Docker @('save', '--output', $imageTar, $image)
-        Invoke-Docker @(
-          'run', '--rm', '--mount', "type=bind,source=$cacheMount,target=/root/.cache",
-          '--mount', "type=bind,source=$tarMount,target=/tmp/image.tar,readonly",
-          'aquasec/trivy:latest', 'image', '--input', '/tmp/image.tar', '--timeout', '10m',
-          '--skip-db-update', '--exit-code', '1', '--severity', 'CRITICAL', '--ignore-unfixed'
-        )
-        Remove-Item -LiteralPath $imageTar -Force
+        try {
+          & docker.exe save --output $imageTar $image
+          $saveExitCode = $LASTEXITCODE
+          if ($saveExitCode -ne 0) {
+            $trivyFailures += "$image (image export failed with exit code $saveExitCode)"
+            continue
+          }
+
+          & docker.exe run --rm --mount $cacheMount `
+            --mount "type=bind,source=$tarMount,target=/tmp/image.tar,readonly" `
+            aquasec/trivy:latest image --input /tmp/image.tar --timeout 10m --scanners vuln `
+            --skip-db-update --exit-code 1 --severity CRITICAL --ignore-unfixed
+          $scanExitCode = $LASTEXITCODE
+          if ($scanExitCode -ne 0) {
+            $trivyFailures += "$image (Trivy exit code $scanExitCode)"
+          }
+        }
+        finally {
+          if (Test-Path -LiteralPath $imageTar) { Remove-Item -LiteralPath $imageTar -Force }
+        }
       }
     }
     finally {
       if (Test-Path -LiteralPath $imageTar) { Remove-Item -LiteralPath $imageTar -Force }
+    }
+    if ($trivyFailures.Count -gt 0) {
+      throw "Trivy reported findings or scan errors for: $($trivyFailures -join '; ')"
     }
   }
 

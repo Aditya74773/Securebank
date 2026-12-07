@@ -59,3 +59,7 @@ Thumbs.db
 
 # SonarQube
 .scannerwork/
+
+# Dependency scanner databases
+.owasp-data/
+.trivy-cache/

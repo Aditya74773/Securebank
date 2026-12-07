@@ -1,0 +1,27 @@
+services:
+  postgres:
+    container_name: !reset null
+  redis:
+    container_name: !reset null
+  auth-service:
+    container_name: !reset null
+  account-service:
+    container_name: !reset null
+  transaction-service:
+    container_name: !reset null
+  payment-service:
+    container_name: !reset null
+  fraud-detection-service:
+    container_name: !reset null
+  notification-service:
+    container_name: !reset null
+  admin-service:
+    container_name: !reset null
+  frontend:
+    container_name: !reset null
+  api-gateway:
+    container_name: !reset null
+
+networks:
+  securebank-net:
+    name: securebank-jenkins-ci-net

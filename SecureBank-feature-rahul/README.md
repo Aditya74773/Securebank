@@ -247,10 +247,15 @@ The CI pipeline will perform the following stages:
    PowerShell, Docker Desktop with a running Linux-container engine and Docker
    Compose, plus network access to the required container registries. Configure
    Jenkins to run under a Windows account that can access Docker Desktop, and
-   configure the `aws-ecr-creds` credential for ECR verification or publishing
-   and the `Git` credential for GitOps updates. Other optional integrations
-   require their matching credentials.
-4. Open the job and select **Build Now** (or **Build with Parameters**). Open the
+   configure the `aws-ecr-creds` credential for ECR verification or publishing,
+   the `nvd-api-key` secret-text credential for OWASP scans, and the `Git`
+   credential for GitOps updates. Request an NVD API key at
+   <https://nvd.nist.gov/developers/request-an-api-key>. Other optional
+   integrations require their matching credentials.
+4. Open the job and select **Build Now** (or **Build with Parameters**). Leave
+   `VERIFY_AWS_ECR_ONLY`, `PUSH_TO_ECR`, and `UPDATE_GITOPS` unchecked unless
+   specifically performing those actions. `RUN_OWASP` and `RUN_TRIVY` are
+   enabled by default; `RUN_INTEGRATION` is also enabled by default. Open the
    build and choose **Console Output** to follow each stage and see errors; the
    **Stage View** page is also available when the Pipeline Stage View plugin is
    installed.
@@ -258,8 +263,17 @@ The CI pipeline will perform the following stages:
 The pipeline definition is in [`jenkins/Jenkinsfile`](./jenkins/Jenkinsfile).
 Its Windows-specific stage commands are in
 [`scripts/jenkins-windows.ps1`](./scripts/jenkins-windows.ps1).
-`RUN_INTEGRATION` and `RUN_TRIVY` are enabled by default; integration verification,
-image builds, and Trivy require Docker on the Jenkins agent.
+The OWASP Dependency-Check and Trivy databases are cached in persistent Docker
+volumes between builds. The first scans can take longer while these databases
+are downloaded. Docker Desktop must allow host networking and outbound access to
+the NVD and Trivy database endpoints; the scanner database updates use host
+networking because the default Docker bridge could not reach NVD from this
+Windows setup. Image scanning itself remains isolated. The
+OWASP stage uses the Jenkins secret-text credential ID `nvd-api-key` and
+disables the RetireJS update, whose upstream endpoint is unreachable from this
+environment.
+Integration verification, OWASP, Docker image builds, and Trivy require Docker
+on the Jenkins agent.
 
 ### Continuous Deployment (CD)
 

@@ -3,7 +3,7 @@ pipeline {
 
   options {
     timestamps()
-    timeout(time: 45, unit: 'MINUTES')
+    timeout(time: 90, unit: 'MINUTES')
     disableConcurrentBuilds()
   }
 
@@ -11,9 +11,9 @@ pipeline {
     booleanParam(name: 'VERIFY_AWS_ECR_ONLY', defaultValue: false, description: 'Only verify aws-ecr-creds identity and required ECR repositories; do not build or push images')
     booleanParam(name: 'RUN_INTEGRATION', defaultValue: true, description: 'Run live integration and Newman API verification')
     booleanParam(name: 'RUN_SONAR', defaultValue: false, description: 'Run SonarQube scan (requires SONAR_HOST_URL and SONAR_TOKEN)')
-    booleanParam(name: 'RUN_OWASP', defaultValue: false, description: 'Run OWASP Dependency-Check container scan')
+    booleanParam(name: 'RUN_OWASP', defaultValue: true, description: 'Run OWASP Dependency-Check container scan')
     booleanParam(name: 'RUN_TRIVY', defaultValue: true, description: 'Run Trivy vulnerability scan on built Docker images')
-    booleanParam(name: 'PUSH_TO_ECR', defaultValue: false, description: 'Push built images to AWS ECR (auto-enabled on main)')
+    booleanParam(name: 'PUSH_TO_ECR', defaultValue: false, description: 'Push built images to AWS ECR')
     booleanParam(name: 'UPDATE_GITOPS', defaultValue: false, description: 'Bump image tag in helm/securebank/values-prod.yaml and push')
   }
 
@@ -53,7 +53,9 @@ pipeline {
       }
 
       steps {
-        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action InstallAndBuild'
+        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+          bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action InstallAndBuild'
+        }
       }
     }
 
@@ -62,7 +64,9 @@ pipeline {
         not { expression { return params.VERIFY_AWS_ECR_ONLY } }
       }
       steps {
-        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action UnitTests'
+        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+          bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action UnitTests'
+        }
       }
     }
 
@@ -74,7 +78,9 @@ pipeline {
         }
       }
       steps {
-        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Integration'
+        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+          bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Integration'
+        }
       }
     }
 
@@ -86,7 +92,9 @@ pipeline {
         }
       }
       steps {
-        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Sonar'
+        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+          bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Sonar'
+        }
       }
     }
 
@@ -95,7 +103,9 @@ pipeline {
         not { expression { return params.VERIFY_AWS_ECR_ONLY } }
       }
       steps {
-        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Gitleaks'
+        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+          bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Gitleaks'
+        }
       }
     }
 
@@ -107,7 +117,11 @@ pipeline {
         }
       }
       steps {
-        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Owasp'
+        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+          withCredentials([string(credentialsId: 'nvd-api-key', variable: 'NVD_API_KEY')]) {
+            bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Owasp'
+          }
+        }
       }
     }
 
@@ -116,7 +130,9 @@ pipeline {
         not { expression { return params.VERIFY_AWS_ECR_ONLY } }
       }
       steps {
-        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action BuildImages'
+        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+          bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action BuildImages'
+        }
       }
     }
 
@@ -135,10 +151,7 @@ pipeline {
     stage('10. Push Images to Amazon ECR') {
       when {
         allOf {
-          anyOf {
-            branch 'main'
-            expression { return params.PUSH_TO_ECR }
-          }
+          expression { return params.PUSH_TO_ECR }
           not { expression { return params.VERIFY_AWS_ECR_ONLY } }
         }
       }
@@ -152,10 +165,7 @@ pipeline {
     stage('11. Update GitOps Manifests for Argo CD') {
       when {
         allOf {
-          anyOf {
-            branch 'main'
-            expression { return params.UPDATE_GITOPS }
-          }
+          expression { return params.UPDATE_GITOPS }
           not { expression { return params.VERIFY_AWS_ECR_ONLY } }
         }
       }
