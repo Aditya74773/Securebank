@@ -274,7 +274,8 @@ disables the RetireJS update, whose upstream endpoint is unreachable from this
 environment. OWASP and the container-build/Trivy branch run in parallel. The
 first OWASP run downloads the full NVD database and can take a long time; it
 must finish before Dependency-Check can report a valid scan result. Later runs
-reuse the cached database.
+reuse the cached database. Trivy allows up to 30 minutes per image scan to
+accommodate larger Node.js dependency trees.
 Integration verification, OWASP, Docker image builds, and Trivy require Docker
 on the Jenkins agent.
 

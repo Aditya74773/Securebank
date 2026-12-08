@@ -242,7 +242,7 @@ switch ($Action) {
 
           & docker.exe run --rm --mount $cacheMount `
             --mount "type=bind,source=$tarMount,target=/tmp/image.tar,readonly" `
-            aquasec/trivy:latest image --input /tmp/image.tar --timeout 10m --scanners vuln `
+            aquasec/trivy:latest image --input /tmp/image.tar --timeout 30m --scanners vuln `
             --skip-db-update --exit-code 1 --severity CRITICAL --ignore-unfixed
           $scanExitCode = $LASTEXITCODE
           if ($scanExitCode -ne 0) {
