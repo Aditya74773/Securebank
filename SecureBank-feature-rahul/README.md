@@ -271,7 +271,10 @@ networking because the default Docker bridge could not reach NVD from this
 Windows setup. Image scanning itself remains isolated. The
 OWASP stage uses the Jenkins secret-text credential ID `nvd-api-key` and
 disables the RetireJS update, whose upstream endpoint is unreachable from this
-environment.
+environment. OWASP and the container-build/Trivy branch run in parallel. The
+first OWASP run downloads the full NVD database and can take a long time; it
+must finish before Dependency-Check can report a valid scan result. Later runs
+reuse the cached database.
 Integration verification, OWASP, Docker image builds, and Trivy require Docker
 on the Jenkins agent.
 

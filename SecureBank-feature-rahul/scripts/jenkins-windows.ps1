@@ -199,6 +199,7 @@ switch ($Action) {
       'owasp/dependency-check:latest',
       '--scan', '/src/backend', '--scan', '/src/frontend',
       '--exclude', '**/node_modules/**',
+      '--nvdApiDelay', '1000', '--nvdApiResultsPerPage', '2000',
       '--disableRetireJs', '--nvdApiKey', $env:NVD_API_KEY,
       '--format', 'HTML', '--format', 'JSON', '--out', '/report', '--project', 'SecureBank'
     )
@@ -208,11 +209,11 @@ switch ($Action) {
   'BuildImages' {
     foreach ($service in ($env:SERVICES -split '\s+' | Where-Object { $_ })) {
       $image = "$($env:ECR_REGISTRY)/securebank/${service}:$($env:IMAGE_TAG)"
-      Invoke-Docker @('build', '-f', "backend/$service/Dockerfile", '-t', $image, 'backend/')
+      Invoke-Docker @('build', '--pull', '-f', "backend/$service/Dockerfile", '-t', $image, 'backend/')
     }
     foreach ($service in @('frontend', 'api-gateway')) {
       $image = "$($env:ECR_REGISTRY)/securebank/${service}:$($env:IMAGE_TAG)"
-      Invoke-Docker @('build', '-t', $image, "$service/")
+      Invoke-Docker @('build', '--pull', '-t', $image, "$service/")
     }
   }
 

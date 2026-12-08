@@ -1,12 +1,13 @@
 # syntax=docker/dockerfile:1
-FROM node:20-alpine AS deps
+FROM node:22-alpine AS deps
 WORKDIR /app
 COPY shared/package*.json ./shared/
 RUN cd shared && npm install --omit=dev --no-audit --no-fund
 COPY admin-service/package*.json ./admin-service/
 RUN cd admin-service && npm install --omit=dev --no-audit --no-fund
 
-FROM node:20-alpine
+FROM node:22-alpine
+RUN npm install --global npm@latest --no-audit --no-fund
 ENV NODE_ENV=production
 WORKDIR /app
 RUN addgroup -S app && adduser -S app -G app

@@ -3,7 +3,7 @@ pipeline {
 
   options {
     timestamps()
-    timeout(time: 90, unit: 'MINUTES')
+    timeout(time: 240, unit: 'MINUTES')
     disableConcurrentBuilds()
   }
 
@@ -109,42 +109,44 @@ pipeline {
       }
     }
 
-    stage('7. OWASP Dependency-Check') {
-      when {
-        allOf {
-          expression { return params.RUN_OWASP }
-          not { expression { return params.VERIFY_AWS_ECR_ONLY } }
-        }
-      }
-      steps {
-        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
-          withCredentials([string(credentialsId: 'nvd-api-key', variable: 'NVD_API_KEY')]) {
-            bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Owasp'
-          }
-        }
-      }
-    }
-
-    stage('8. Build Docker Images') {
+    stage('7. Security and Container Scans') {
       when {
         not { expression { return params.VERIFY_AWS_ECR_ONLY } }
       }
-      steps {
-        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
-          bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action BuildImages'
+      parallel {
+        stage('7a. OWASP Dependency-Check') {
+          when {
+            expression { return params.RUN_OWASP }
+          }
+          steps {
+            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+              withCredentials([string(credentialsId: 'nvd-api-key', variable: 'NVD_API_KEY')]) {
+                bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Owasp'
+              }
+            }
+          }
         }
-      }
-    }
 
-    stage('9. Trivy Container Vulnerability Scan') {
-      when {
-        allOf {
-          expression { return params.RUN_TRIVY }
-          not { expression { return params.VERIFY_AWS_ECR_ONLY } }
+        stage('7b. Build Images and Run Trivy') {
+          stages {
+            stage('8. Build Docker Images') {
+              steps {
+                catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                  bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action BuildImages'
+                }
+              }
+            }
+
+            stage('9. Trivy Container Vulnerability Scan') {
+              when {
+                expression { return params.RUN_TRIVY }
+              }
+              steps {
+                bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Trivy'
+              }
+            }
+          }
         }
-      }
-      steps {
-        bat 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "SecureBank-feature-rahul\\scripts\\jenkins-windows.ps1" -Action Trivy'
       }
     }
 
